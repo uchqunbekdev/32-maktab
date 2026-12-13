@@ -317,7 +317,7 @@
           </div>
           <div>
             <h3 id="auth-title" class="text-lg font-extrabold text-white">Administrator Kirishi</h3>
-            <p id="auth-subtitle" class="text-xs text-slate-400">Faqat bitta administrator ro'yxatdan o'tishi mumkin</p>
+            <p id="auth-subtitle" class="text-xs text-slate-400">Faqat belgilangan administrator login va paroli bilan kiriladi</p>
           </div>
         </div>
 
@@ -440,7 +440,11 @@
 
   <script id="embedded-data" type="application/json">
     {
-      "admin": null,
+      "admin": {
+        "name": "Admin 32-maktab",
+        "login": "admin32",
+        "pass": "Maktab32#2026"
+      },
       "items": [
         {
           "id": "default-1",
@@ -642,4 +646,195 @@
       const loginForm = document.getElementById('login-form');
 
       if (isLoggedIn && appState.admin) {
-        authSec.classList.add('hidden
+        authSec.classList.add('hidden');
+        dashSec.classList.remove('hidden');
+        document.getElementById('admin-welcome').innerText = `Xush kelibsiz, ${appState.admin.name}!`;
+        renderAdminList();
+        return;
+      }
+
+      authSec.classList.remove('hidden');
+      dashSec.classList.add('hidden');
+
+      if (!appState.admin) {
+        document.getElementById('auth-title').innerText = "Administrator Ro'yxatdan O'tishi";
+        document.getElementById('auth-subtitle').innerText = "Yagona administrator hisobini yarating";
+        regForm.classList.remove('hidden');
+        loginForm.classList.add('hidden');
+      } else {
+        document.getElementById('auth-title').innerText = "Administrator Kirishi";
+        document.getElementById('auth-subtitle').innerText = "O'z login va parolingiz bilan kiring";
+        regForm.classList.add('hidden');
+        loginForm.classList.remove('hidden');
+      }
+    }
+
+    function handleRegister(e) {
+      e.preventDefault();
+      if (appState.admin) return;
+      const name = document.getElementById('reg-name').value.trim();
+      const login = document.getElementById('reg-login').value.trim();
+      const pass = document.getElementById('reg-pass').value;
+      appState.admin = { name, login, pass };
+      localStorage.setItem('maktab32_admin', JSON.stringify(appState.admin));
+      sessionStorage.setItem('maktab32_logged_in', 'true');
+      updateAuthUI();
+    }
+
+    function handleLogin(e) {
+      e.preventDefault();
+      const user = document.getElementById('login-user').value.trim();
+      const pass = document.getElementById('login-pass').value;
+      const err = document.getElementById('login-error');
+      if (appState.admin && user === appState.admin.login && pass === appState.admin.pass) {
+        err.classList.add('hidden');
+        sessionStorage.setItem('maktab32_logged_in', 'true');
+        updateAuthUI();
+      } else {
+        err.classList.remove('hidden');
+      }
+    }
+
+    function logoutAdmin() {
+      sessionStorage.removeItem('maktab32_logged_in');
+      updateAuthUI();
+    }
+
+    function checkFileSize(input) {
+      const info = document.getElementById('file-size-info');
+      const file = input.files[0];
+      if (!file) {
+        info.innerText = "Hajm chegarasi: 100 MB";
+        info.className = "text-[11px] text-slate-400 mt-1 block";
+        return;
+      }
+      const sizeMB = (file.size / (1024 * 1024)).toFixed(2);
+      if (file.size > MAX_FILE_SIZE) {
+        info.innerText = `Xato: Fayl hajmi ${sizeMB} MB! Maksimal chegara 100 MB.`;
+        info.className = "text-[11px] text-rose-400 font-bold mt-1 block";
+        input.value = "";
+      } else {
+        info.innerText = `Tanlandi: ${file.name} (${sizeMB} MB) — Blob rejimida qotmasdan o'ynaydi`;
+        info.className = "text-[11px] text-emerald-400 font-semibold mt-1 block";
+      }
+    }
+
+    function handleMediaUpload(e) {
+      e.preventDefault();
+      const title = document.getElementById('media-title').value.trim();
+      const type = document.getElementById('media-type').value;
+      const desc = document.getElementById('media-desc').value.trim();
+      const fileInput = document.getElementById('media-file');
+      const urlInput = document.getElementById('media-url').value.trim();
+      const file = fileInput.files[0];
+
+      if (!file && !urlInput) {
+        alert("Iltimos, fayl tanlang yoki havola (URL) kiriting!");
+        return;
+      }
+
+      if (file) {
+        if (file.size > MAX_FILE_SIZE) {
+          alert("Fayl hajmi 100 MB dan oshmasligi kerak!");
+          return;
+        }
+        const id = 'media-' + Date.now();
+        const objUrl = URL.createObjectURL(file);
+        createdObjectUrls.push(objUrl);
+
+        if (db) {
+          const tx = db.transaction(STORE_NAME, 'readwrite');
+          tx.objectStore(STORE_NAME).put({
+            id,
+            type,
+            title,
+            desc,
+            blob: file
+          });
+        }
+
+        appState.items.unshift({
+          id,
+          type,
+          title,
+          desc,
+          src: objUrl,
+          isLocalBlob: true
+        });
+        renderMedia();
+        renderAdminList();
+        e.target.reset();
+        document.getElementById('file-size-info').innerText = "Hajm chegarasi: 100 MB";
+        alert("Fayl Blob ko'rinishida tez o'ynaydigan qilib qo'shildi!");
+      } else {
+        const id = 'media-' + Date.now();
+        appState.items.unshift({
+          id,
+          type,
+          title,
+          desc,
+          src: urlInput,
+          isLocalBlob: false
+        });
+        renderMedia();
+        renderAdminList();
+        e.target.reset();
+        alert("Havola qo'shildi!");
+      }
+    }
+
+    function deleteMediaItem(id) {
+      appState.items = appState.items.filter(item => item.id !== id);
+      if (db) {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).delete(id);
+      }
+      renderMedia();
+      renderAdminList();
+    }
+
+    function renderAdminList() {
+      const list = document.getElementById('admin-media-list');
+      if (!list) return;
+      list.innerHTML = appState.items.map(item => `
+        <div class="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${item.type === 'video' ? 'bg-sky-500/15 text-sky-400' : 'bg-indigo-500/15 text-indigo-400'}">
+              <i class="fas ${item.type === 'video' ? 'fa-video' : 'fa-image'} text-xs"></i>
+            </span>
+            <div class="truncate">
+              <p class="text-xs font-bold text-white truncate">${item.title}</p>
+              <p class="text-[11px] text-slate-400 truncate">${item.isLocalBlob ? 'Mahalliy Blob (faqat shu brauzerda)' : item.src}</p>
+            </div>
+          </div>
+          <button onclick="deleteMediaItem('${item.id}')" class="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500 text-rose-400 hover:text-white text-[11px] font-bold transition cursor-pointer shrink-0">
+            O'chirish
+          </button>
+        </div>
+      `).join('');
+    }
+
+    function exportForGitHub() {
+      const exportableItems = appState.items.filter(i => !i.isLocalBlob);
+      const cloneDoc = document.documentElement.cloneNode(true);
+      const modal = cloneDoc.querySelector('#admin-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      cloneDoc.querySelector('#preloader').classList.remove('hidden-loader');
+
+      const dataScript = cloneDoc.querySelector('#embedded-data');
+      dataScript.textContent = JSON.stringify({
+        admin: appState.admin,
+        items: exportableItems
+      });
+
+      const finalHTML = '<!DOCTYPE html>\n' + cloneDoc.outerHTML;
+      const blob = new Blob([finalHTML], { type: 'text/html;charset=utf-8' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = 'index.html';
+      link.click();
+    }
+  </script>
+</body>
+</html>
